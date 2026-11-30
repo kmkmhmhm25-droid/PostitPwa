@@ -113,17 +113,18 @@ body.is-delete-mode #board-viewport {
   transform-origin: 0 0;
 }
 
-/* ボード上の付箋 */
+/* ボード上の付箋（細長いスリムサイズ） */
 .sticky-note {
   position: absolute;
   width: 165px;
-  min-height: 165px;
-  max-height: 220px;
-  padding: 10px;
+  min-height: 42px;
+  max-height: 56px;
+  padding: 4px 8px;
   border-radius: 4px;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.16);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.16);
   display: flex;
   flex-direction: column;
+  justify-content: center;
   user-select: none;
   touch-action: none;
   overflow: hidden;
@@ -142,8 +143,8 @@ body.is-delete-mode .sticky-note {
 
 .sticky-note-content {
   flex: 1;
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: 12px;
+  line-height: 1.25;
   white-space: pre-wrap;
   word-break: break-word;
   overflow: hidden;
@@ -152,16 +153,17 @@ body.is-delete-mode .sticky-note {
 
 .sticky-note-img {
   width: 100%;
-  height: 120px;
+  height: 32px;
   object-fit: contain;
   pointer-events: none;
 }
 
 .sticky-note-due {
-  margin-top: 6px;
-  padding-top: 4px;
+  margin-top: 2px;
+  padding-top: 2px;
   border-top: 1px solid rgba(0, 0, 0, 0.1);
-  font-size: 11px;
+  font-size: 10px;
+  line-height: 1.1;
   color: #455a64;
   pointer-events: none;
 }
