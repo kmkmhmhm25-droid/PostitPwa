@@ -54,6 +54,9 @@
     btnDeleteMode: document.getElementById('btn-delete-mode'),
     btnUndo: document.getElementById('btn-undo'),
     btnSyncNow: document.getElementById('btn-sync-now'),
+    btnAlign: document.getElementById('btn-align'),
+    btnToggleView: document.getElementById('btn-toggle-view'),
+    btnSyncNow: document.getElementById('btn-sync-now'),
     btnToggleView: document.getElementById('btn-toggle-view'),
     btnSettings: document.getElementById('btn-settings'),
     deleteBanner: document.getElementById('delete-banner'),
@@ -598,7 +601,63 @@
     }
     scheduleAutoSync();
   }
+  
+/* =========================================================
+   * ボード左上に付箋を整列
+   * ========================================================= */
+  async function handleAlignNotes() {
+    if (state.isDeleteMode || state.notes.length === 0) return;
 
+    const MARGIN = 12;
+    const GAP_X = 12;
+    const GAP_Y = 10;
+    const ROW_HEIGHT = 58; // 付箋の最大高さ(56px)に収まる行高さ
+
+    // ボードの表示位置と倍率を左上100%へリセット
+    state.board.scale = 1;
+    state.board.panX = 0;
+    state.board.panY = 0;
+    applyBoardTransform();
+
+    // 画面幅に収まる列数を計算（スマホ縦画面で約2列、PCは幅に応じて自動増加）
+    const rect = dom.boardViewport.getBoundingClientRect();
+    const viewW = rect.width || window.innerWidth;
+    const cols = Math.max(
+      1,
+      Math.floor((viewW - MARGIN * 2 + GAP_X) / (NOTE_WIDTH + GAP_X))
+    );
+
+    // 一覧の並び順（初期値: 期限が近い順）で左上に配置
+    const sorted = sortNotesForList(state.notes, state.listSort);
+    const now = new Date().toISOString();
+
+    const updatedNotes = sorted.map((note, idx) => {
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      return {
+        ...note,
+        x: MARGIN + col * (NOTE_WIDTH + GAP_X),
+        y: MARGIN + row * (ROW_HEIGHT + GAP_Y),
+        zIndex: idx + 1,
+        updatedAt: now
+      };
+    });
+
+    try {
+      await PostItDB.bulkSaveNotes(updatedNotes);
+      state.notes = await PostItDB.getAllNotes();
+      state.maxZIndex = state.notes.reduce(
+        (max, n) => Math.max(max, n.zIndex || 1),
+        1
+      );
+      renderBoard();
+      scheduleAutoSync(800);
+    } catch (err) {
+      console.error('付箋の整列保存に失敗しました:', err);
+      alert('整列の保存に失敗しました。');
+    }
+  }
+  
   /* =========================================================
    * 削除モード（論理削除・Undo・物理削除確定）
    * ========================================================= */
@@ -619,6 +678,7 @@
     dom.btnToggleView.disabled = state.isDeleteMode;
     dom.btnSettings.disabled = state.isDeleteMode;
     dom.btnSyncNow.disabled = state.isDeleteMode;
+    dom.btnAlign.disabled = state.isDeleteMode;
   }
 
   async function toggleDeleteMode() {
@@ -1200,6 +1260,7 @@
 
     dom.btnToggleView.textContent = isBoard ? '一覧' : 'ボード';
     dom.btnDeleteMode.classList.toggle('hidden', !isBoard);
+    dom.btnAlign.classList.toggle('hidden', !isBoard);
 
     if (isBoard) {
       renderBoard();
@@ -1230,6 +1291,7 @@
     }
 
     dom.btnAdd.addEventListener('click', handleAddNote);
+    dom.btnAlign.addEventListener('click', handleAlignNotes);
     dom.btnDeleteMode.addEventListener('click', toggleDeleteMode);
     dom.btnUndo.addEventListener('click', handleUndoDelete);
     dom.btnToggleView.addEventListener('click', () => {
