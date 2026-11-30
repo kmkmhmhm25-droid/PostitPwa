@@ -18,7 +18,9 @@
       <button id="btn-undo" class="tool-btn hidden" type="button" disabled>↩ 戻る</button>
     </div>
     <div class="header-right">
+      <button id="btn-sync-now" class="tool-btn icon-btn hidden" type="button" title="今すぐ同期">↻</button>
       <button id="btn-toggle-view" class="tool-btn" type="button">一覧</button>
+      <button id="btn-settings" class="tool-btn icon-btn" type="button" title="設定">⚙</button>
     </div>
   </header>
 
@@ -30,9 +32,7 @@
   <!-- 1. ボード画面 -->
   <main id="board-view" class="view active">
     <div id="board-viewport">
-      <div id="board-canvas">
-        <!-- 付箋要素が動的に挿入される -->
-      </div>
+      <div id="board-canvas"></div>
     </div>
     <button id="zoom-indicator" type="button" title="タップで100%に戻す">100%</button>
   </main>
@@ -62,13 +62,11 @@
   <!-- 3. 付箋編集モーダル（拡大表示） -->
   <div id="edit-modal" class="modal hidden" role="dialog" aria-modal="true">
     <div id="edit-modal-card" class="modal-card">
-      <!-- モーダル最上部：キャンセル / 保存（キーボード表示時も常に操作可能） -->
       <div class="modal-header">
         <button id="btn-edit-cancel" type="button" class="header-action-btn">キャンセル</button>
         <button id="btn-edit-save" type="button" class="header-action-btn primary">保存して閉じる</button>
       </div>
 
-      <!-- モード切替・カラー選択 -->
       <div class="modal-toolbar">
         <div class="mode-tabs">
           <button id="btn-mode-text" class="tab-btn active" type="button">テキスト</button>
@@ -83,19 +81,16 @@
         </div>
       </div>
 
-      <!-- 期限設定 -->
       <div class="meta-bar">
         <label for="edit-due-date">期限:</label>
         <input type="date" id="edit-due-date" />
         <button id="btn-clear-date" type="button" class="small-btn">クリア</button>
       </div>
 
-      <!-- テキスト入力エリア -->
       <div id="text-editor-area" class="editor-area">
         <textarea id="note-textarea" placeholder="メモを入力..."></textarea>
       </div>
 
-      <!-- 手書き入力エリア -->
       <div id="draw-editor-area" class="editor-area hidden">
         <div class="draw-tools">
           <div class="pen-colors">
@@ -117,7 +112,57 @@
     </div>
   </div>
 
+  <!-- 4. 設定モーダル（データ共有） -->
+  <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="settings-card">
+      <div class="settings-header">
+        <h2>設定</h2>
+        <button id="btn-settings-close" type="button" class="small-btn">閉じる</button>
+      </div>
+
+      <div class="settings-body">
+        <div class="setting-row toggle-row">
+          <div>
+            <div class="setting-title">複数端末でデータ共有</div>
+            <div class="setting-desc">GitHub Gist（非公開）を使って自動で同期します</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="toggle-sync-enabled" />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div id="sync-config-fields" class="sync-fields">
+          <div class="form-group">
+            <label for="input-github-token">GitHub トークン（gist権限のみ）</label>
+            <div class="input-with-btn">
+              <input type="password" id="input-github-token" placeholder="ghp_xxxxxxxxxxxx" autocomplete="off" />
+              <button id="btn-toggle-token-visibility" type="button" class="small-btn">表示</button>
+            </div>
+            <p class="field-hint">※トークンはこの端末内にのみ保存されます。</p>
+          </div>
+
+          <div class="form-group">
+            <label for="input-gist-id">共有先 Gist ID（通常は空欄でOK）</label>
+            <input type="text" id="input-gist-id" placeholder="初回同期時に自動設定されます" autocomplete="off" />
+            <p class="field-hint">※2台目も同じトークンを入れれば自動で検出されます。</p>
+          </div>
+
+          <div class="sync-status-box">
+            <span id="sync-status-text">状態: 未設定</span>
+          </div>
+
+          <div class="settings-actions">
+            <button id="btn-save-sync-settings" type="button" class="header-action-btn primary">保存して同期する</button>
+            <button id="btn-manual-sync" type="button" class="header-action-btn">今すぐ同期</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="./db.js"></script>
+  <script src="./sync.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>
