@@ -22,13 +22,13 @@ html, body {
 /* ===== ヘッダー ===== */
 #app-header {
   height: 56px;
-  padding: 0 12px;
+  padding: 0 10px;
   background-color: #2c3e50;
   color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   position: relative;
   z-index: 100;
   user-select: none;
@@ -37,19 +37,25 @@ html, body {
 .header-left, .header-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .tool-btn {
-  height: 38px;
-  padding: 0 14px;
+  height: 36px;
+  padding: 0 12px;
   border: none;
   border-radius: 8px;
   background-color: #455a64;
   color: #ffffff;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
+}
+
+.tool-btn.icon-btn {
+  padding: 0 10px;
+  font-size: 16px;
 }
 
 .tool-btn.primary {
@@ -59,6 +65,21 @@ html, body {
 .tool-btn.delete-active {
   background-color: #d32f2f;
   box-shadow: 0 0 0 2px #ffcdd2;
+}
+
+.tool-btn.syncing {
+  background-color: #00897b;
+  animation: spin-pulse 1s linear infinite;
+}
+
+.tool-btn.sync-error {
+  background-color: #e65100;
+}
+
+@keyframes spin-pulse {
+  0% { opacity: 1; }
+  50% { opacity: 0.55; }
+  100% { opacity: 1; }
 }
 
 .tool-btn:disabled {
@@ -113,7 +134,7 @@ body.is-delete-mode #board-viewport {
   transform-origin: 0 0;
 }
 
-/* ボード上の付箋（細長いスリムサイズ） */
+/* ボード上の付箋（横幅165px × 縦スリムサイズ） */
 .sticky-note {
   position: absolute;
   width: 165px;
@@ -138,7 +159,7 @@ body.is-delete-mode #board-viewport {
 
 body.is-delete-mode .sticky-note {
   outline: 2px dashed #e53935;
-  outline-offset: -4px;
+  outline-offset: -3px;
 }
 
 .sticky-note-content {
@@ -299,11 +320,11 @@ body.is-delete-mode .sticky-note {
   font-size: 14px;
 }
 
-/* ===== 編集モーダル（拡大表示・上部アクションバー） ===== */
+/* ===== 編集モーダル ===== */
 .modal {
   position: fixed;
   inset: 0;
-  height: 100dvh; /* キーボード表示時の高さ変化に追従 */
+  height: 100dvh;
   background-color: rgba(0, 0, 0, 0.55);
   display: flex;
   align-items: flex-start;
@@ -440,7 +461,6 @@ body.is-delete-mode .sticky-note {
   font-family: inherit;
 }
 
-/* 手書きツールバー & キャンバス */
 .draw-tools {
   display: flex;
   align-items: center;
@@ -482,9 +502,10 @@ body.is-delete-mode .sticky-note {
   padding: 5px 10px;
   border: 1px solid rgba(0, 0, 0, 0.25);
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.85);
   font-size: 12px;
   font-weight: 600;
+  cursor: pointer;
 }
 
 .small-btn.active {
@@ -513,4 +534,172 @@ body.is-delete-mode .sticky-note {
   height: 100%;
   display: block;
   touch-action: none;
+}
+
+/* ===== 設定モーダル ===== */
+.settings-card {
+  width: 100%;
+  max-width: 480px;
+  max-height: 92dvh;
+  background-color: #ffffff;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  margin-top: 12px;
+}
+
+.settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background-color: #2c3e50;
+  color: #ffffff;
+}
+
+.settings-header h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.settings-body {
+  padding: 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #eceff1;
+}
+
+.setting-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.setting-desc {
+  font-size: 12px;
+  color: #607d8b;
+  margin-top: 2px;
+}
+
+/* トグルスイッチ */
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 48px;
+  height: 26px;
+  flex-shrink: 0;
+}
+
+.switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.slider {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  background-color: #cfd8dc;
+  border-radius: 26px;
+  transition: 0.2s;
+}
+
+.slider::before {
+  content: "";
+  position: absolute;
+  height: 20px;
+  width: 20px;
+  left: 3px;
+  bottom: 3px;
+  background-color: #ffffff;
+  border-radius: 50%;
+  transition: 0.2s;
+}
+
+.switch input:checked + .slider {
+  background-color: #0288d1;
+}
+
+.switch input:checked + .slider::before {
+  transform: translateX(22px);
+}
+
+.sync-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sync-fields.disabled-fields {
+  opacity: 0.5;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-group label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.form-group input[type="text"],
+.form-group input[type="password"] {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid #b0bec5;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.input-with-btn {
+  display: flex;
+  gap: 6px;
+}
+
+.input-with-btn input {
+  flex: 1;
+}
+
+.field-hint {
+  margin: 0;
+  font-size: 11px;
+  color: #607d8b;
+}
+
+.sync-status-box {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background-color: #f5f7f8;
+  font-size: 12px;
+  color: #37474f;
+  word-break: break-word;
+}
+
+.sync-status-box.error {
+  background-color: #ffebee;
+  color: #c62828;
+}
+
+.settings-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.settings-actions .header-action-btn {
+  border: 1px solid #cfd8dc;
 }
