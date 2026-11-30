@@ -1,6 +1,6 @@
 /**
  * PostItDB
- * IndexedDB を使った付箋の永続化と、削除モード用の2段階削除（論理削除スタック → 一括物理削除）を管理するモジュール
+ * IndexedDB を使った付箋の永続化と、削除モード用の2段階削除を管理するモジュール
  */
 const PostItDB = (() => {
   const DB_NAME = 'PostItAppDB';
@@ -56,6 +56,22 @@ const PostItDB = (() => {
     };
   }
 
+  function sanitizeNote(note) {
+    return {
+      id: note.id,
+      mode: note.mode === 'handwriting' ? 'handwriting' : 'text',
+      text: typeof note.text === 'string' ? note.text : '',
+      drawingData: typeof note.drawingData === 'string' ? note.drawingData : null,
+      x: Number.isFinite(note.x) ? note.x : 40,
+      y: Number.isFinite(note.y) ? note.y : 40,
+      zIndex: Number.isFinite(note.zIndex) ? note.zIndex : 1,
+      color: typeof note.color === 'string' ? note.color : '#fff59d',
+      dueDate: typeof note.dueDate === 'string' && note.dueDate ? note.dueDate : null,
+      createdAt: typeof note.createdAt === 'string' ? note.createdAt : new Date().toISOString(),
+      updatedAt: typeof note.updatedAt === 'string' ? note.updatedAt : new Date().toISOString()
+    };
+  }
+
   async function getAllNotes() {
     const db = await openDB();
     return new Promise((resolve, reject) => {
@@ -86,9 +102,6 @@ const PostItDB = (() => {
     });
   }
 
-  /**
-   * バックアップ復元用：複数付箋を一括保存（同IDは上書き、別IDは追加）
-   */
   async function bulkSaveNotes(notes) {
     if (!Array.isArray(notes) || notes.length === 0) {
       return 0;
@@ -102,25 +115,36 @@ const PostItDB = (() => {
 
       for (const note of notes) {
         if (!note || typeof note.id !== 'string') continue;
-        store.put({
-          id: note.id,
-          mode: note.mode === 'handwriting' ? 'handwriting' : 'text',
-          text: typeof note.text === 'string' ? note.text : '',
-          drawingData: typeof note.drawingData === 'string' ? note.drawingData : null,
-          x: Number.isFinite(note.x) ? note.x : 40,
-          y: Number.isFinite(note.y) ? note.y : 40,
-          zIndex: Number.isFinite(note.zIndex) ? note.zIndex : 1,
-          color: typeof note.color === 'string' ? note.color : '#fff59d',
-          dueDate: typeof note.dueDate === 'string' && note.dueDate ? note.dueDate : null,
-          createdAt: typeof note.createdAt === 'string' ? note.createdAt : new Date().toISOString(),
-          updatedAt: typeof note.updatedAt === 'string' ? note.updatedAt : new Date().toISOString()
-        });
+        store.put(sanitizeNote(note));
         count += 1;
       }
 
       tx.oncomplete = () => resolve(count);
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error || new Error('復元トランザクションが中断されました'));
+    });
+  }
+
+  /**
+   * 同期マージ結果（更新＋削除）を1トランザクションでローカルDBへ反映
+   */
+  async function applySyncedChanges(notesToPut, idsToDelete) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+
+      for (const id of idsToDelete || []) {
+        store.delete(id);
+      }
+      for (const note of notesToPut || []) {
+        if (!note || typeof note.id !== 'string') continue;
+        store.put(sanitizeNote(note));
+      }
+
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('同期反映トランザクションが中断されました'));
     });
   }
 
@@ -189,6 +213,7 @@ const PostItDB = (() => {
     getAllNotes,
     saveNote,
     bulkSaveNotes,
+    applySyncedChanges,
     deleteNotesPhysical,
     stageDelete,
     undoDelete,
