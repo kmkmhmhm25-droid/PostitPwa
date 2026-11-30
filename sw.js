@@ -1,9 +1,10 @@
-const CACHE_NAME = 'postit-pwa-v4';
+const CACHE_NAME = 'postit-pwa-v5';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './db.js',
+  './sync.js',
   './app.js',
   './manifest.json',
   './icon.svg'
@@ -28,6 +29,12 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  // GitHub API 通信や POST/PATCH リクエストはキャッシュせずそのまま通す
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin) {
+    return;
+  }
+
   event.respondWith(
     fetch(event.request)
       .then((response) => {
