@@ -16,7 +16,7 @@
   const state = {
     notes: [],
     currentView: 'board', // 'board' | 'list'
-    listSort: 'due-asc',  // 'due-asc' | 'due-desc' | 'created-desc' | 'created-asc'
+    listSort: 'due-asc',
     isDeleteMode: false,
     maxZIndex: 1,
     addOffsetStep: 0,
@@ -44,6 +44,8 @@
     lastY: 0
   };
 
+  let autoSyncTimer = null;
+
   /* =========================================================
    * DOM 要素参照
    * ========================================================= */
@@ -51,7 +53,9 @@
     btnAdd: document.getElementById('btn-add'),
     btnDeleteMode: document.getElementById('btn-delete-mode'),
     btnUndo: document.getElementById('btn-undo'),
+    btnSyncNow: document.getElementById('btn-sync-now'),
     btnToggleView: document.getElementById('btn-toggle-view'),
+    btnSettings: document.getElementById('btn-settings'),
     deleteBanner: document.getElementById('delete-banner'),
     deleteCount: document.getElementById('delete-count'),
 
@@ -84,7 +88,19 @@
     btnClearCanvas: document.getElementById('btn-clear-canvas'),
     drawCanvas: document.getElementById('draw-canvas'),
     btnEditCancel: document.getElementById('btn-edit-cancel'),
-    btnEditSave: document.getElementById('btn-edit-save')
+    btnEditSave: document.getElementById('btn-edit-save'),
+
+    settingsModal: document.getElementById('settings-modal'),
+    btnSettingsClose: document.getElementById('btn-settings-close'),
+    toggleSyncEnabled: document.getElementById('toggle-sync-enabled'),
+    syncConfigFields: document.getElementById('sync-config-fields'),
+    inputGithubToken: document.getElementById('input-github-token'),
+    btnToggleTokenVisibility: document.getElementById('btn-toggle-token-visibility'),
+    inputGistId: document.getElementById('input-gist-id'),
+    syncStatusBox: document.querySelector('.sync-status-box'),
+    syncStatusText: document.getElementById('sync-status-text'),
+    btnSaveSyncSettings: document.getElementById('btn-save-sync-settings'),
+    btnManualSync: document.getElementById('btn-manual-sync')
   };
 
   /* =========================================================
@@ -141,6 +157,151 @@
 
   function getNoteElementById(id) {
     return dom.boardCanvas.querySelector(`.sticky-note[data-id="${CSS.escape(id)}"]`);
+  }
+
+  /* =========================================================
+   * 同期制御（GitHub Gist）
+   * ========================================================= */
+  function setSyncStatus(message, isError = false) {
+    dom.syncStatusText.textContent = message;
+    dom.syncStatusBox.classList.toggle('error', isError);
+  }
+
+  function refreshSyncHeaderButton() {
+    const settings = PostItSync.getSettings();
+    const show = settings.enabled && Boolean(settings.token);
+    dom.btnSyncNow.classList.toggle('hidden', !show);
+  }
+
+  async function runSync({ silent = false } = {}) {
+    const settings = PostItSync.getSettings();
+    if (!settings.enabled || !settings.token) return;
+    // 削除モード中・編集中は画面崩れ防止のため自動同期をスキップ
+    if (silent && (state.isDeleteMode || editor.noteId !== null)) return;
+
+    dom.btnSyncNow.classList.remove('sync-error');
+    dom.btnSyncNow.classList.add('syncing');
+    setSyncStatus('同期中...');
+
+    try {
+      const result = await PostItSync.syncNow();
+      if (result.status === 'ok') {
+        state.notes = result.notes;
+        state.maxZIndex = state.notes.reduce(
+          (max, n) => Math.max(max, n.zIndex || 1),
+          1
+        );
+
+        if (dom.inputGistId && result.gistId) {
+          dom.inputGistId.value = result.gistId;
+        }
+        setSyncStatus(`最終同期: ${formatDateTime(result.syncedAt)}（正常）`);
+
+        if (state.currentView === 'board') {
+          renderBoard();
+        } else {
+          renderListView();
+        }
+      }
+    } catch (err) {
+      console.error('同期エラー:', err);
+      dom.btnSyncNow.classList.add('sync-error');
+      setSyncStatus(`同期エラー: ${err.message}`, true);
+      if (!silent) {
+        alert(`同期に失敗しました。\n${err.message}`);
+      }
+    } finally {
+      dom.btnSyncNow.classList.remove('syncing');
+    }
+  }
+
+  function scheduleAutoSync(delayMs = 1000) {
+    const settings = PostItSync.getSettings();
+    if (!settings.enabled || !settings.token) return;
+    clearTimeout(autoSyncTimer);
+    autoSyncTimer = setTimeout(() => {
+      runSync({ silent: true });
+    }, delayMs);
+  }
+
+  function openSettingsModal() {
+    const settings = PostItSync.getSettings();
+    dom.toggleSyncEnabled.checked = settings.enabled;
+    dom.inputGithubToken.value = settings.token;
+    dom.inputGithubToken.type = 'password';
+    dom.btnToggleTokenVisibility.textContent = '表示';
+    dom.inputGistId.value = settings.gistId;
+    dom.syncConfigFields.classList.toggle('disabled-fields', !settings.enabled);
+
+    if (!settings.enabled) {
+      setSyncStatus('状態: データ共有は OFF です');
+    } else if (settings.lastSyncedAt) {
+      setSyncStatus(`最終同期: ${formatDateTime(settings.lastSyncedAt)}`);
+    } else {
+      setSyncStatus('状態: 有効（未同期）');
+    }
+
+    dom.settingsModal.classList.remove('hidden');
+  }
+
+  function closeSettingsModal() {
+    dom.settingsModal.classList.add('hidden');
+  }
+
+  async function handleSaveSyncSettings() {
+    const enabled = dom.toggleSyncEnabled.checked;
+    const token = dom.inputGithubToken.value.trim();
+    const gistId = dom.inputGistId.value.trim();
+
+    if (enabled && !token) {
+      setSyncStatus('エラー: データ共有を有効にするにはトークンを入力してください。', true);
+      return;
+    }
+
+    PostItSync.saveSettings({ enabled, token, gistId });
+    refreshSyncHeaderButton();
+
+    if (!enabled) {
+      setSyncStatus('状態: データ共有を OFF に保存しました');
+      return;
+    }
+
+    await runSync({ silent: false });
+  }
+
+  function initSettingsEvents() {
+    dom.btnSettings.addEventListener('click', openSettingsModal);
+    dom.btnSettingsClose.addEventListener('click', closeSettingsModal);
+
+    dom.toggleSyncEnabled.addEventListener('change', () => {
+      const enabled = dom.toggleSyncEnabled.checked;
+      dom.syncConfigFields.classList.toggle('disabled-fields', !enabled);
+      if (!enabled) {
+        PostItSync.saveSettings({ enabled: false });
+        refreshSyncHeaderButton();
+        setSyncStatus('状態: データ共有を OFF にしました');
+      }
+    });
+
+    dom.btnToggleTokenVisibility.addEventListener('click', () => {
+      const isPassword = dom.inputGithubToken.type === 'password';
+      dom.inputGithubToken.type = isPassword ? 'text' : 'password';
+      dom.btnToggleTokenVisibility.textContent = isPassword ? '隠す' : '表示';
+    });
+
+    dom.btnSaveSyncSettings.addEventListener('click', handleSaveSyncSettings);
+    dom.btnManualSync.addEventListener('click', () => runSync({ silent: false }));
+    dom.btnSyncNow.addEventListener('click', () => runSync({ silent: false }));
+
+    // 画面復帰・オンライン復帰時に自動同期
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        scheduleAutoSync(400);
+      }
+    });
+    window.addEventListener('online', () => {
+      scheduleAutoSync(500);
+    });
   }
 
   /* =========================================================
@@ -243,7 +404,6 @@
         const aHasDue = Boolean(a.dueDate);
         const bHasDue = Boolean(b.dueDate);
 
-        // 期限未設定は常に末尾へ配置
         if (aHasDue && !bHasDue) return -1;
         if (!aHasDue && bHasDue) return 1;
 
@@ -252,14 +412,12 @@
             ? a.dueDate.localeCompare(b.dueDate)
             : b.dueDate.localeCompare(a.dueDate);
         }
-        // 同じ期限（または両方未設定）の場合は作成日が新しい順
         return new Date(b.createdAt) - new Date(a.createdAt);
       }
 
       if (sortType === 'created-asc') {
         return new Date(a.createdAt) - new Date(b.createdAt);
       }
-      // created-desc
       return new Date(b.createdAt) - new Date(a.createdAt);
     });
 
@@ -363,7 +521,7 @@
 
   async function handleImportFile(event) {
     const file = event.target.files?.[0];
-    event.target.value = ''; // 同じファイルを再選択できるようリセット
+    event.target.value = '';
     if (!file) return;
 
     try {
@@ -388,6 +546,8 @@
       if (!ok) return;
 
       const savedCount = await PostItDB.bulkSaveNotes(validNotes);
+      PostItSync.clearDeletedIds(validNotes.map((n) => n.id));
+
       state.notes = await PostItDB.getAllNotes();
       state.maxZIndex = state.notes.reduce(
         (max, n) => Math.max(max, n.zIndex || 1),
@@ -396,6 +556,7 @@
 
       renderBoard();
       renderListView();
+      scheduleAutoSync(800);
       alert(`${savedCount}件の付箋を復元しました。`);
     } catch (err) {
       console.error('インポートに失敗しました:', err);
@@ -411,7 +572,7 @@
 
     const rect = dom.boardViewport.getBoundingClientRect();
     const { panX, panY, scale } = state.board;
-    const offset = (state.addOffsetStep % 6) * 22;
+    const offset = (state.addOffsetStep % 6) * 20;
     state.addOffsetStep += 1;
 
     const viewW = rect.width || window.innerWidth;
@@ -435,6 +596,7 @@
     } else {
       renderListView();
     }
+    scheduleAutoSync();
   }
 
   /* =========================================================
@@ -455,6 +617,8 @@
 
     dom.btnAdd.disabled = state.isDeleteMode;
     dom.btnToggleView.disabled = state.isDeleteMode;
+    dom.btnSettings.disabled = state.isDeleteMode;
+    dom.btnSyncNow.disabled = state.isDeleteMode;
   }
 
   async function toggleDeleteMode() {
@@ -470,12 +634,14 @@
     try {
       const deletedIds = await PostItDB.commitPendingDeletes();
       if (deletedIds.length > 0) {
+        PostItSync.recordDeletes(deletedIds);
         const deletedSet = new Set(deletedIds);
         state.notes = state.notes.filter((n) => !deletedSet.has(n.id));
         for (const id of deletedIds) {
           const el = getNoteElementById(id);
           if (el) el.remove();
         }
+        scheduleAutoSync(800);
       }
     } catch (err) {
       console.error('物理削除に失敗しました:', err);
@@ -692,7 +858,9 @@
             note.x = Math.round(parseFloat(finished.el.style.left) || note.x);
             note.y = Math.round(parseFloat(finished.el.style.top) || note.y);
             note.zIndex = state.maxZIndex;
-            await PostItDB.saveNote(note);
+            const saved = await PostItDB.saveNote(note);
+            Object.assign(note, saved);
+            scheduleAutoSync(1200);
           }
         } else {
           openEditModal(finished.noteId);
@@ -893,6 +1061,7 @@
       if (state.currentView === 'list') {
         renderListView();
       }
+      scheduleAutoSync(800);
     } catch (err) {
       console.error('付箋の保存に失敗しました:', err);
       alert('保存に失敗しました。ストレージ容量を確認してください。');
@@ -1068,7 +1237,6 @@
     });
     dom.zoomIndicator.addEventListener('click', resetBoardZoom);
 
-    // 一覧のソート・バックアップ・復元イベント
     dom.listSortSelect.value = state.listSort;
     dom.listSortSelect.addEventListener('change', (e) => {
       state.listSort = e.target.value;
@@ -1080,9 +1248,14 @@
 
     initBoardPointerEvents();
     initEditModalEvents();
+    initSettingsEvents();
+    refreshSyncHeaderButton();
     applyBoardTransform();
     updateDeleteModeUI();
     renderBoard();
+
+    // データ共有が有効なら起動時に自動同期
+    runSync({ silent: true });
   }
 
   document.addEventListener('DOMContentLoaded', init);
